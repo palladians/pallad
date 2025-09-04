@@ -1,5 +1,7 @@
 import mitt from "mitt"
-import { debouncedCall } from "./utils"
+import { onMessage, sendMessage, setNamespace } from "webext-bridge/window"
+
+setNamespace("pallad")
 
 type EmitterEvents = {
   connect: { chainId: string }
@@ -8,10 +10,8 @@ type EmitterEvents = {
 
 const _events = mitt<EmitterEvents>()
 
-window.addEventListener("pallad_event", (event) => {
-  event.stopImmediatePropagation()
-  const { detail } = event as CustomEvent
-  _events.emit(detail.type, detail.data)
+onMessage("pallad_event", ({ data }) => {
+  _events.emit(data as never)
 })
 
 export const info = {
@@ -23,14 +23,15 @@ export const info = {
 
 export const provider = {
   _events,
-  request: async ({ method, params }: { method: string; params: any }) =>
-    await debouncedCall({
-      method,
-      params,
-      context: {
-        origin: window.location.origin,
-      },
-    }),
+  request: async ({ method, params }: { method: string; params: any }) => {
+    const context = { origin: window.location.origin }
+    const result = await sendMessage(
+      "rpc",
+      { method, params, context },
+      "content-script",
+    )
+    return { jsonrpc: "2.0", result }
+  },
   isPallad: true,
   on: _events.on,
   off: _events.off,
